@@ -63,19 +63,12 @@ def _fix_six_b(i: int, tokens: list[Token]) -> None:
         replace_call(tokens, i, end, func_args, 'b{args[0]}')
 
 
-@register(ast.Call)
-def visit_Call(
+def _get_six_call_func(
         state: State,
         node: ast.Call,
         parent: ast.AST,
-) -> Iterable[tuple[Offset, TokenFunc]]:
-    if isinstance(node.func, ast.Name):
-        name = node.func.id
-    elif isinstance(node.func, ast.Attribute):
-        name = node.func.attr
-    else:
-        return
-
+        name: str,
+) -> TokenFunc | None:
     if (
             is_name_attr(
                 node.func,
@@ -90,11 +83,10 @@ def visit_Call(
             isinstance(parent.func, ast.Name) and
             parent.func.id == 'next'
     ):
-        func = functools.partial(
+        return functools.partial(
             find_and_replace_call,
             template=f'iter({SIX_CALLS[name]})',
         )
-        yield ast_to_offset(node), func
     elif (
             is_name_attr(
                 node.func,
@@ -109,12 +101,11 @@ def visit_Call(
             parens: tuple[int, ...] = (0,)
         else:
             parens = ()
-        func = functools.partial(
+        return functools.partial(
             find_and_replace_call,
             template=SIX_CALLS[name],
             parens=parens,
         )
-        yield ast_to_offset(node), func
     elif (
             is_name_attr(
                 node.func,
@@ -125,10 +116,69 @@ def visit_Call(
             node.args and
             not has_starargs(node)
     ):
-        func = functools.partial(
+        return functools.partial(
             find_and_replace_call,
             template=SIX_INT2BYTE_TMPL,
         )
+    return None
+
+
+def _get_six_reraise_func(
+        state: State,
+        node: ast.Call,
+) -> TokenFunc | None:
+    if (
+            len(node.args) == 2 and
+            not node.keywords and
+            not has_starargs(node)
+    ):
+        return functools.partial(
+            find_and_replace_call,
+            template=RERAISE_2_TMPL,
+        )
+    elif (
+            len(node.args) == 3 and
+            not node.keywords and
+            not has_starargs(node)
+    ):
+        return functools.partial(
+            find_and_replace_call,
+            template=RERAISE_3_TMPL,
+        )
+    elif (
+            len(node.args) == 1 and
+            not node.keywords and
+            isinstance(node.args[0], ast.Starred) and
+            isinstance(node.args[0].value, ast.Call) and
+            is_name_attr(
+                node.args[0].value.func,
+                state.from_imports,
+                ('sys',),
+                ('exc_info',),
+            )
+    ):
+        return functools.partial(
+            find_and_replace_call,
+            template=RERAISE_TMPL,
+        )
+    return None
+
+
+@register(ast.Call)
+def visit_Call(
+        state: State,
+        node: ast.Call,
+        parent: ast.AST,
+) -> Iterable[tuple[Offset, TokenFunc]]:
+    if isinstance(node.func, ast.Name):
+        name = node.func.id
+    elif isinstance(node.func, ast.Attribute):
+        name = node.func.attr
+    else:
+        return
+
+    func = _get_six_call_func(state, node, parent, name)
+    if func is not None:
         yield ast_to_offset(node), func
     elif (
             is_name_attr(
@@ -169,40 +219,6 @@ def visit_Call(
                 ('reraise',),
             )
     ):
-        if (
-                len(node.args) == 2 and
-                not node.keywords and
-                not has_starargs(node)
-        ):
-            func = functools.partial(
-                find_and_replace_call,
-                template=RERAISE_2_TMPL,
-            )
-            yield ast_to_offset(node), func
-        elif (
-                len(node.args) == 3 and
-                not node.keywords and
-                not has_starargs(node)
-        ):
-            func = functools.partial(
-                find_and_replace_call,
-                template=RERAISE_3_TMPL,
-            )
-            yield ast_to_offset(node), func
-        elif (
-                len(node.args) == 1 and
-                not node.keywords and
-                isinstance(node.args[0], ast.Starred) and
-                isinstance(node.args[0].value, ast.Call) and
-                is_name_attr(
-                    node.args[0].value.func,
-                    state.from_imports,
-                    ('sys',),
-                    ('exc_info',),
-                )
-        ):
-            func = functools.partial(
-                find_and_replace_call,
-                template=RERAISE_TMPL,
-            )
+        func = _get_six_reraise_func(state, node)
+        if func is not None:
             yield ast_to_offset(node), func
