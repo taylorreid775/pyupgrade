@@ -13,6 +13,19 @@ versions of the language.
 pip install pyupgrade
 ```
 
+## Building and Testing from Source
+
+Requires Python 3.9+ and `pip`:
+
+```bash
+git clone https://github.com/taylorreid775/pyupgrade.git
+cd pyupgrade
+python -m venv .venv
+source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+pip install -e . pytest
+pytest
+```
+
 ## As a pre-commit hook
 
 See [pre-commit](https://github.com/pre-commit/pre-commit) for instructions
