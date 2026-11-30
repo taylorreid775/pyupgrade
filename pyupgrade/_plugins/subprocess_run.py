@@ -45,7 +45,7 @@ def _use_capture_output(
         delete_argument(stderr_arg_idx, tokens, func_args)
 
 
-def _replace_universal_newlines_with_text(
+def _rewrite_universal_newlines(
     i: int,
     tokens: list[Token],
     *,
@@ -79,7 +79,7 @@ def visit_Call(
         stdout_idx = None
         stderr_idx = None
         universal_newlines_idx = None
-        skip_universal_newlines_rewrite = False
+        skip_newline_rewrite = False
         for n, keyword in enumerate(node.keywords):
             if keyword.arg == 'stdout' and is_name_attr(
                 keyword.value,
@@ -98,13 +98,13 @@ def visit_Call(
             elif keyword.arg == 'universal_newlines':
                 universal_newlines_idx = n
             elif keyword.arg == 'text' or keyword.arg is None:
-                skip_universal_newlines_rewrite = True
+                skip_newline_rewrite = True
         if (
                 universal_newlines_idx is not None and
-                not skip_universal_newlines_rewrite
+                not skip_newline_rewrite
         ):
             func = functools.partial(
-                _replace_universal_newlines_with_text,
+                _rewrite_universal_newlines,
                 arg_idx=len(node.args) + universal_newlines_idx,
             )
             yield ast_to_offset(node), func
