@@ -50,33 +50,41 @@ def _eligible(keywords: list[ast.keyword]) -> bool:
         return False
 
 
+def _is_bare_lru_cache(state: State, node: ast.Call) -> bool:
+    return (
+        state.settings.min_version >= (3, 8) and
+        not node.args and
+        not node.keywords and
+        is_name_attr(
+            node.func,
+            state.from_imports,
+            ('functools',),
+            ('lru_cache',),
+        )
+    )
+
+
+def _is_cache_convertible(state: State, node: ast.Call) -> bool:
+    return (
+        state.settings.min_version >= (3, 9) and
+        isinstance(node.func, ast.Attribute) and
+        node.func.attr == 'lru_cache' and
+        isinstance(node.func.value, ast.Name) and
+        node.func.value.id == 'functools' and
+        not node.args and
+        _eligible(node.keywords)
+    )
+
+
 @register(ast.Call)
 def visit_Call(
         state: State,
         node: ast.Call,
         parent: ast.AST,
 ) -> Iterable[tuple[Offset, TokenFunc]]:
-    if (
-            state.settings.min_version >= (3, 8) and
-            not node.args and
-            not node.keywords and
-            is_name_attr(
-                node.func,
-                state.from_imports,
-                ('functools',),
-                ('lru_cache',),
-            )
-    ):
+    if _is_bare_lru_cache(state, node):
         yield ast_to_offset(node), _remove_call
-    elif (
-            state.settings.min_version >= (3, 9) and
-            isinstance(node.func, ast.Attribute) and
-            node.func.attr == 'lru_cache' and
-            isinstance(node.func.value, ast.Name) and
-            node.func.value.id == 'functools' and
-            not node.args and
-            _eligible(node.keywords)
-    ):
+    elif _is_cache_convertible(state, node):
         func = functools.partial(
             find_and_replace_call, template='functools.cache',
         )
